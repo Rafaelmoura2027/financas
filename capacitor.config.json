@@ -1,0 +1,11 @@
+{
+  "appId": "app.financas.pessoal",
+  "appName": "Finanças",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "android": { "backgroundColor": "#000000" },
+  "plugins": {
+    "SystemBars": { "style": "DARK" },
+    "LocalNotifications": { "iconColor": "#4F8CFF" }
+  }
+}

@@ -1,0 +1,99 @@
+# Gera o APK e a versão web a cada alteração enviada para o GitHub.
+# O APK fica em "Releases" (sempre com o mesmo link para a versão mais recente)
+# e a versão web fica no GitHub Pages, para usar no computador.
+name: Gerar APK e site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+      APK_URL: https://github.com/${{ github.repository }}/releases/latest/download/Financas.apk
+      APP_VERSION: 1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Configurar servidor e versão
+        run: node scripts/config.mjs
+
+      - name: Criar projeto Android
+        run: npx cap add android
+
+      - name: Ícone e tela de abertura
+        continue-on-error: true
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#2a4bd0' --iconBackgroundColorDark '#2a4bd0' --splashBackgroundColor '#000000' --splashBackgroundColorDark '#000000'
+
+      - name: Sincronizar código web e plugins
+        run: npx cap sync android
+
+      - name: Número da versão
+        run: |
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"${APP_VERSION}\"/" android/app/build.gradle
+          grep -n "version" android/app/build.gradle
+
+      - name: Chave de assinatura fixa (permite atualizar o app sem desinstalar)
+        run: mkdir -p ~/.android && cp keystore/debug.keystore ~/.android/debug.keystore
+
+      - name: Compilar APK
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+
+      - name: Preparar arquivo
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Financas.apk
+
+      - name: Publicar APK em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: Finanças ${{ env.APP_VERSION }}
+          body: |
+            Baixe **Financas.apk** abaixo e abra no celular Android para instalar ou atualizar.
+            Alteração: ${{ github.event.head_commit.message }}
+          files: Financas.apk
+          make_latest: true
+
+      - name: Guardar site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+
+  site:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
