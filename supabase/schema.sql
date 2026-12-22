@@ -20,6 +20,11 @@ create policy "criar os proprios"   on public.items for insert with check (auth.
 create policy "alterar os proprios" on public.items for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "excluir os proprios" on public.items for delete using (auth.uid() = user_id);
 
+-- Acesso pela API do app (necessário se "Grant API access" estiver desligado no projeto).
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.items to authenticated;
+revoke all on public.items from anon;
+
 -- Atualização em tempo real entre celular e computador.
 alter table public.items replica identity full;
 do $$ begin
